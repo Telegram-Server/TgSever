@@ -819,6 +819,55 @@ func TestLoadRejectsUnusableAdvertiseIP(t *testing.T) {
 	}
 }
 
+func TestLoadAdvertiseExtraAddrs(t *testing.T) {
+	t.Run("unset", func(t *testing.T) {
+		disableDefaultConfigFile(t)
+		t.Setenv("TELESRV_ADVERTISE_EXTRA_ADDRS", "")
+
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if len(cfg.AdvertiseExtraAddrs) != 0 {
+			t.Fatalf("AdvertiseExtraAddrs = %+v, want none", cfg.AdvertiseExtraAddrs)
+		}
+	})
+	t.Run("ips and ports in order", func(t *testing.T) {
+		disableDefaultConfigFile(t)
+		t.Setenv("TELESRV_ADVERTISE_EXTRA_ADDRS", " 198.51.100.20 , 203.0.113.30:443, 2001:0db8::2, [2001:db8::3]:2398, ::ffff:192.0.2.9 ")
+
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		want := []AdvertiseAddr{
+			{IP: "198.51.100.20"},
+			{IP: "203.0.113.30", Port: 443},
+			{IP: "2001:db8::2"},
+			{IP: "2001:db8::3", Port: 2398},
+			{IP: "192.0.2.9"},
+		}
+		if len(cfg.AdvertiseExtraAddrs) != len(want) {
+			t.Fatalf("AdvertiseExtraAddrs = %+v, want %+v", cfg.AdvertiseExtraAddrs, want)
+		}
+		for i := range want {
+			if cfg.AdvertiseExtraAddrs[i] != want[i] {
+				t.Fatalf("AdvertiseExtraAddrs[%d] = %+v, want %+v", i, cfg.AdvertiseExtraAddrs[i], want[i])
+			}
+		}
+	})
+	for _, value := range []string{"example.com", "0.0.0.0", "[::]:2398", "224.0.0.1", "fe80::1%eth0", "198.51.100.20:0", "198.51.100.20:abc", "198.51.100.20:70000"} {
+		t.Run("rejects "+value, func(t *testing.T) {
+			disableDefaultConfigFile(t)
+			t.Setenv("TELESRV_ADVERTISE_EXTRA_ADDRS", "198.51.100.20,"+value)
+
+			if _, err := Load(); err == nil {
+				t.Fatalf("Load accepted TELESRV_ADVERTISE_EXTRA_ADDRS entry %q", value)
+			}
+		})
+	}
+}
+
 func TestLoadDefaultCountryCode(t *testing.T) {
 	t.Run("default", func(t *testing.T) {
 		disableDefaultConfigFile(t)

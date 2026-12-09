@@ -35,6 +35,7 @@
 |---|---|---|
 | `TELESRV_LISTEN` | string / `0.0.0.0:2398` | MTProto TCP 监听地址，必须与 patched 客户端可达地址/端口一致。 |
 | `TELESRV_ADVERTISE_IP` | string / `127.0.0.1` | 写入 `help.getConfig.DCOptions`、媒体与通话回退路径的客户端可达 IP。默认 loopback 只适合纯本机 TDesktop；Android、局域网或远端验证必须显式设为宿主机 LAN IP/公网 IP。Windows 本地重启优先用 `scripts\restart-local-server.ps1 -Listen 0.0.0.0:2398 -AdvertiseIP <client-reachable-ip>`，避免手动 `Start-Process` 漏掉环境变量。 |
+| `TELESRV_ADVERTISE_EXTRA_ADDRS` | 逗号分隔列表 / 空 | 能接手本 DC 的其他 server（备机，或迁移机房时的新主机）。按顺序写在 `TELESRV_ADVERTISE_IP` 之后进 `help.getConfig.DCOptions`，DC id 相同。每项是 `IP`（沿用监听端口）、`IPv4:端口` 或 `[IPv6]:端口`，IP 规则同 `TELESRV_ADVERTISE_IP`。客户端收到 `DCOptions` 后整表替换本地地址表，连不上一个就换下一个，所以每台可能接手的 server 都要**提前**列在这里。另一台在服务时，备机的 MTProto 端口必须关着，否则客户端会分散到两个数据库。通话、直播、钱包仍只用 `TELESRV_ADVERTISE_IP`。 |
 | `TELESRV_RSA_KEY` | path / `data/server_rsa.pem` | MTProto RSA 私钥；缺失时自动生成。属于敏感文件，重启和升级间必须稳定保存。 |
 | `TELESRV_DC` | positive TL int32 / `2` | 服务端输出配置、媒体/DC 元数据和 `channelFull.stats_dc` 使用的规范 DC ID；必须在 `1..2147483647`，否则启动失败。当前单后端不会按它分区密钥交换状态。 |
 | `TELESRV_DEFAULT_COUNTRY_CODE` | ISO alpha-2 / `CN` | `help.getNearestDc` 返回的登录页默认国家。客户端把 `CN` 映射为国际区号 `+86`、`US` 映射为 `+1`。输入会 trim、转大写并校验为国家或自治地区；格式错误或未知值会让启动失败。 |

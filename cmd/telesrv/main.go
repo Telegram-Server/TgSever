@@ -81,6 +81,7 @@ import (
 	walletapp "telesrv/internal/app/wallet"
 	welcomemessagesapp "telesrv/internal/app/welcomemessages"
 	"telesrv/internal/branding"
+	"telesrv/internal/compat/tdesktop"
 	"telesrv/internal/config"
 	"telesrv/internal/customfragment"
 	"telesrv/internal/domain"
@@ -687,6 +688,17 @@ func run(logger *zap.Logger) error {
 	if err != nil {
 		return fmt.Errorf("parse listen port %q: %w", portStr, err)
 	}
+	// 备用地址没写端口的沿用监听端口；日志里打出完整地址，部署后能直接核对客户端会拿到哪些地址。
+	extraDCAddrs := make([]tdesktop.DCAddress, 0, len(cfg.AdvertiseExtraAddrs))
+	extraDCAddrLog := make([]string, 0, len(cfg.AdvertiseExtraAddrs))
+	for _, extra := range cfg.AdvertiseExtraAddrs {
+		extraPort := extra.Port
+		if extraPort == 0 {
+			extraPort = port
+		}
+		extraDCAddrs = append(extraDCAddrs, tdesktop.DCAddress{IP: extra.IP, Port: extraPort})
+		extraDCAddrLog = append(extraDCAddrLog, net.JoinHostPort(extra.IP, strconv.Itoa(extraPort)))
+	}
 
 	// tg.Layer 由当前导入的 canonical schema 生成；纳入未来 Layer 后无需
 	// 在 telesrv 另维护一份常量。
@@ -695,6 +707,7 @@ func run(logger *zap.Logger) error {
 		zap.Int("dc", cfg.DC),
 		zap.String("default_country_code", cfg.DefaultCountryCode),
 		zap.String("advertise", net.JoinHostPort(cfg.AdvertiseIP, portStr)),
+		zap.Strings("advertise_extra", extraDCAddrLog),
 		zap.Int("tl_layer", tg.Layer),
 		zap.String("git_commit", buildMeta.Commit),
 		zap.String("git_branch", buildMeta.Branch),
@@ -2044,6 +2057,7 @@ func run(logger *zap.Logger) error {
 		DefaultCountryCode:       cfg.DefaultCountryCode,
 		IP:                       cfg.AdvertiseIP,
 		Port:                     port,
+		ExtraDCAddresses:         extraDCAddrs,
 		OutboundPushTimeout:      cfg.OutboundPushTimeout,
 		SendRateLimit:            cfg.SendRateLimit,
 		SendRateWindow:           cfg.SendRateWindow,
@@ -2575,6 +2589,7 @@ func run(logger *zap.Logger) error {
 			logger.Info("telesrv 服务就绪",
 				zap.String("listen", cfg.ListenAddr),
 				zap.String("advertise", net.JoinHostPort(cfg.AdvertiseIP, portStr)),
+				zap.Strings("advertise_extra", extraDCAddrLog),
 				zap.Int("pid", os.Getpid()),
 				zap.String("git_commit", buildMeta.Commit),
 				zap.Uint("schema_version", migrationStatus.Version),

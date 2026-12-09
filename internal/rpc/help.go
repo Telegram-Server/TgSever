@@ -135,8 +135,22 @@ func (r *Router) onHelpSetBotUpdatesStatus(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
+// dcAddresses 是写进 help.getConfig DCOptions 的本 DC 全部地址：本 server 的公布地址在前，
+// 备用地址按配置顺序在后。
+func (r *Router) dcAddresses() []tdesktop.DCAddress {
+	addrs := make([]tdesktop.DCAddress, 0, 1+len(r.cfg.ExtraDCAddresses))
+	addrs = append(addrs, tdesktop.DCAddress{IP: r.cfg.IP, Port: r.cfg.Port})
+	for _, extra := range r.cfg.ExtraDCAddresses {
+		if extra.Port == 0 {
+			extra.Port = r.cfg.Port
+		}
+		addrs = append(addrs, extra)
+	}
+	return addrs
+}
+
 func (r *Router) onHelpGetConfig(ctx context.Context) (*tg.Config, error) {
-	config := tdesktop.BuildConfig(r.cfg.DC, r.cfg.IP, r.cfg.Port, r.clock.Now(), r.cfg.PublicBaseURL, r.cfg.UpdatePublicURL)
+	config := tdesktop.BuildConfig(r.cfg.DC, r.dcAddresses(), r.clock.Now(), r.cfg.PublicBaseURL, r.cfg.UpdatePublicURL)
 	// 未登录也要下发：客户端在欢迎/登录页据此提示「继续使用 XX 语言」。
 	if code := r.suggestedLangCode(ctx); code != "" {
 		config.SetSuggestedLangCode(code)

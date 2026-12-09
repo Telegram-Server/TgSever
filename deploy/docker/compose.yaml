@@ -108,6 +108,7 @@ services:
       TELESRV_LOG_LEVEL: ${TELESRV_LOG_LEVEL:-info}
       TELESRV_LISTEN: ${TELESRV_PUBLIC_LISTEN_HOST:-127.0.0.1}:${TELESRV_SERVER_PORT:-2398}
       TELESRV_ADVERTISE_IP: ${TELESRV_ADVERTISE_IP:?set TELESRV_ADVERTISE_IP in deploy/docker/.env}
+      TELESRV_ADVERTISE_EXTRA_ADDRS: ${TELESRV_ADVERTISE_EXTRA_ADDRS:-}
       # MTProto over WebSocket for browser clients (Web A) shares the MTProto port.
       # Browsers need wss, so TLS ends at a host reverse proxy that forwards
       # /apiws* here; trust it so sessions record the real client IP.

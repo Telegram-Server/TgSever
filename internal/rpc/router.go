@@ -20,6 +20,7 @@ import (
 
 	"github.com/iamxvbaba/td/tlprofile"
 	compatandroid "telesrv/internal/compat/android"
+	"telesrv/internal/compat/tdesktop"
 	"telesrv/internal/domain"
 	"telesrv/internal/links"
 	"telesrv/internal/observability/dbtrace"
@@ -72,6 +73,9 @@ type Config struct {
 	// 阈值。<=0 关闭（默认行为不变）。
 	CatchupRateLimit  int
 	CatchupRateWindow time.Duration
+	// ExtraDCAddresses 是同一 DC 的备用地址（主备切换、迁移机房），按顺序写在 IP:Port 之后进 DCOptions。
+	// Port 为 0 表示沿用 Port。
+	ExtraDCAddresses []tdesktop.DCAddress
 	// SRPRateLimit bounds 2FA password verification RPCs per user (per auth key while pre-auth); <=0 disables.
 	SRPRateLimit int
 	// SRPRateWindow is the sliding window for SRPRateLimit.

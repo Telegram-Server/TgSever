@@ -11,6 +11,7 @@ import (
 	"github.com/iamxvbaba/td/tgerr"
 	"go.uber.org/zap/zaptest"
 
+	"telesrv/internal/compat/tdesktop"
 	"telesrv/internal/domain"
 )
 
@@ -37,6 +38,40 @@ type reactionCatalogErrorFiles struct {
 
 func (reactionCatalogErrorFiles) ListAvailableReactions(context.Context) ([]domain.AvailableReaction, error) {
 	return nil, errors.New("catalog unavailable")
+}
+
+// 备用地址跟在本 server 的公布地址后面进 DCOptions，没写端口的沿用本 server 的端口。
+func TestHelpGetConfigAdvertisesExtraDCAddresses(t *testing.T) {
+	r := New(Config{
+		DC:   2,
+		IP:   "192.0.2.10",
+		Port: 2398,
+		ExtraDCAddresses: []tdesktop.DCAddress{
+			{IP: "198.51.100.20"},
+			{IP: "203.0.113.30", Port: 443},
+		},
+		PublicBaseURL: "https://telesrv.net",
+	}, Deps{}, zaptest.NewLogger(t), clock.System)
+
+	config, err := r.onHelpGetConfig(context.Background())
+	if err != nil {
+		t.Fatalf("help.getConfig: %v", err)
+	}
+	want := []struct {
+		ip   string
+		port int
+	}{{"192.0.2.10", 2398}, {"198.51.100.20", 2398}, {"203.0.113.30", 443}}
+	if len(config.DCOptions) != len(want) {
+		t.Fatalf("DCOptions = %+v, want %d entries", config.DCOptions, len(want))
+	}
+	for i, option := range config.DCOptions {
+		if option.ID != 2 || option.IPAddress != want[i].ip || option.Port != want[i].port {
+			t.Fatalf("DCOptions[%d] = %+v, want dc=2 %s:%d", i, option, want[i].ip, want[i].port)
+		}
+	}
+	if config.ThisDC != 2 {
+		t.Fatalf("ThisDC = %d, want 2", config.ThisDC)
+	}
 }
 
 func TestHelpGetConfigReturnsDefaultAndAccountReaction(t *testing.T) {

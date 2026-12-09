@@ -41,6 +41,10 @@ type Config struct {
 	WebSocketTrustedProxies []string
 	// AdvertiseIP 是写入 help.getConfig DCOptions 的对外可达 IP（客户端据此连接本 DC）。
 	AdvertiseIP string
+	// AdvertiseExtraAddrs 是同一 DC 的备用地址（主备切换、迁移机房时接手的 server），
+	// 按顺序写在 AdvertiseIP 之后进 DCOptions。客户端整表替换本地地址表、连不上就换下一个，
+	// 所以每台可能接手的 server 都要列在这里。只影响 DCOptions：通话、直播、钱包仍用 AdvertiseIP。
+	AdvertiseExtraAddrs []AdvertiseAddr
 	// RSAKeyPath 是 server RSA 私钥的 PEM 路径；不存在时自动生成。
 	RSAKeyPath string
 	// DC 是本 server 的 DC ID。
@@ -1047,6 +1051,10 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("TELESRV_ADVERTISE_IP: %w", err)
 	}
+	advertiseExtraAddrs, err := parseAdvertiseExtraAddrs(envListOr("TELESRV_ADVERTISE_EXTRA_ADDRS", nil))
+	if err != nil {
+		return Config{}, fmt.Errorf("TELESRV_ADVERTISE_EXTRA_ADDRS: %w", err)
+	}
 	// The composite rating weight defaults are the domain formula's own defaults;
 	// see RatingWeight* below.
 	defaultRatingWeights := domain.DefaultAccountRatingWeights()
@@ -1086,6 +1094,7 @@ func Load() (Config, error) {
 		// help.getConfig 必须下发至少一个可重连的主 DC 地址；远端部署不能
 		// 沿用 loopback 默认值，需显式设置客户端实际可达的 IP。
 		AdvertiseIP:                       advertiseIP,
+		AdvertiseExtraAddrs:               advertiseExtraAddrs,
 		RSAKeyPath:                        envOr("TELESRV_RSA_KEY", "data/server_rsa.pem"),
 		DC:                                envIntOr("TELESRV_DC", 2),
 		DefaultCountryCode:                countryCode,
@@ -1833,6 +1842,39 @@ func normalizeAdvertiseIP(raw string) (string, error) {
 		return "", fmt.Errorf("must be a unicast address usable by clients")
 	}
 	return addr.String(), nil
+}
+
+// AdvertiseAddr 是 TELESRV_ADVERTISE_EXTRA_ADDRS 的一项。Port 为 0 表示沿用本 server 的监听端口。
+type AdvertiseAddr struct {
+	IP   string
+	Port int
+}
+
+// parseAdvertiseExtraAddrs 解析 TELESRV_ADVERTISE_EXTRA_ADDRS 的各项：`IP`（沿用监听端口）、
+// `IPv4:端口` 或 `[IPv6]:端口`。IP 的规则与 TELESRV_ADVERTISE_IP 相同。
+func parseAdvertiseExtraAddrs(items []string) ([]AdvertiseAddr, error) {
+	if len(items) == 0 {
+		return nil, nil
+	}
+	out := make([]AdvertiseAddr, 0, len(items))
+	for index, item := range items {
+		entry := AdvertiseAddr{}
+		host := item
+		if addrPort, err := netip.ParseAddrPort(item); err == nil {
+			if addrPort.Port() == 0 {
+				return nil, fmt.Errorf("entry %d %q: port must be 1..65535", index+1, item)
+			}
+			host = addrPort.Addr().String()
+			entry.Port = int(addrPort.Port())
+		}
+		ip, err := normalizeAdvertiseIP(host)
+		if err != nil {
+			return nil, fmt.Errorf("entry %d %q: %w", index+1, item, err)
+		}
+		entry.IP = ip
+		out = append(out, entry)
+	}
+	return out, nil
 }
 
 // validateGeoIPConfig 校验会话地理归属后端链。未配置端点时全部放行——
